@@ -1,0 +1,30 @@
+[Unit]
+Description=Build the latest Claude Desktop RPM
+Documentation=https://github.com/dietmarschnabel-code/claude-desktop-rpm
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Runs as root with a restricted view of the system: the only writable places are the
+# private /tmp and /var/tmp and the state directory below.
+# RestrictSUIDSGID is deliberately NOT set (it is also implied by DynamicUser=yes): with it,
+# unpacking the .deb fails ("tar: ... Function not implemented"), most likely because the
+# package contains a setuid helper (chrome-sandbox).
+StateDirectory=claude-desktop-rpm
+WorkingDirectory=%S/claude-desktop-rpm
+Environment=HOME=%S/claude-desktop-rpm
+Environment=RPM_OUT_DIR=%S/claude-desktop-rpm/rpm-out
+Environment=AUTO_INSTALL=no
+EnvironmentFile=-/etc/sysconfig/claude-desktop-rpm
+ExecStart=/usr/bin/claude-desktop-rpm
+# "+" lifts the sandbox for this step only; it acts only if AUTO_INSTALL=yes.
+ExecStartPost=+/usr/bin/claude-desktop-rpm-install-latest --auto
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes

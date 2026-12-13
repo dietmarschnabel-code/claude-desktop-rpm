@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# claude-desktop-rpm-install-latest [--auto]
+# Install the newest Claude Desktop RPM built by claude-desktop-rpm, if it differs from
+# (and is newer than) the installed one.
+#   no argument  install now (run as root)
+#   --auto       used by the systemd service: only act when AUTO_INSTALL=yes
+set -euo pipefail
+
+OUT="${RPM_OUT_DIR:-/var/lib/claude-desktop-rpm/rpm-out}"
+
+if [ "${1:-}" = "--auto" ] && [ "${AUTO_INSTALL:-no}" != "yes" ]; then
+  echo "AUTO_INSTALL is not 'yes'; built RPMs are left in $OUT for manual installation."
+  exit 0
+fi
+
+[ "$EUID" -eq 0 ] || { echo "ERROR: run as root (sudo claude-desktop-rpm-install-latest)" >&2; exit 1; }
+
+newest="$(find "$OUT" -maxdepth 1 -name 'claude-desktop-[0-9]*.rpm' 2>/dev/null | sort -V | tail -n1 || true)"
+if [ -z "$newest" ]; then
+  echo "No Claude Desktop RPM found in $OUT"
+  exit 0
+fi
+
+new_evr="$(rpm -qp --qf '%{VERSION}-%{RELEASE}' "$newest")"
+if rpm -q claude-desktop >/dev/null 2>&1; then
+  cur_evr="$(rpm -q --qf '%{VERSION}-%{RELEASE}' claude-desktop)"
+  if [ "$cur_evr" = "$new_evr" ]; then
+    echo "claude-desktop $cur_evr is already installed and up to date."
+    exit 0
+  fi
+  if [ "$(printf '%s\n%s\n' "$cur_evr" "$new_evr" | sort -V | tail -n1)" != "$new_evr" ]; then
+    echo "Installed claude-desktop $cur_evr is newer than $new_evr; nothing to do."
+    exit 0
+  fi
+  echo "Updating claude-desktop $cur_evr -> $new_evr"
+else
+  echo "Installing claude-desktop $new_evr"
+fi
+
+dnf install -y "$newest"

@@ -1,0 +1,11 @@
+# Configuration for claude-desktop-rpm-update.service
+# (read by systemd via EnvironmentFile; plain KEY=value lines, no quotes needed)
+
+# Pin Anthropic's signing-key fingerprint (40 hex characters, no spaces).
+# Run "claude-desktop-rpm" once by hand to see the fingerprint it prints.
+#EXPECTED_FPR=
+
+# Install the newly built RPM automatically with dnf (as root).
+# "no" (default): only build the RPM and leave it in /var/lib/claude-desktop-rpm/rpm-out
+# "yes":          also run "dnf install" after a successful build
+AUTO_INSTALL=no
