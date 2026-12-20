@@ -78,7 +78,7 @@ install -Dpm 0644 packaging/claude-desktop-rpm.sysconfig \
 %config(noreplace) %{_sysconfdir}/sysconfig/%{name}
 
 %changelog
-* Sat Dec 19 2026 dietmarschnabel-code - 1.0.1-1
+* Sat Dec 20 2026 dietmarschnabel-code - 1.0.1-1
 - Timer also fires 5 minutes after boot (laptop-friendly)
 - Retry downloads and, in the service, retry every 5 minutes on network problems
 * Sun Dec 13 2026 dietmarschnabel-code - 1.0.0-1
