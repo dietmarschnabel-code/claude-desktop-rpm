@@ -61,6 +61,17 @@ The RPM is written to `rpm-out/` in the directory you run the script from
 
 ## Option B: install the tool as an RPM
 
+**Download:** every release on the
+[Releases page](https://github.com/dietmarschnabel-code/claude-desktop-rpm/releases) has the
+ready-built packages (built automatically by GitHub Actions, unsigned, with a `SHA256SUMS` file):
+
+```bash
+sudo dnf install ./claude-desktop-rpm-[0-9]*.noarch.rpm
+sudo dnf install ./claude-desktop-rpm-service-*.noarch.rpm     # optional, see "Automatic updates"
+```
+
+**Or build them yourself.**
+
 The package `claude-desktop-rpm` installs the script as the command `claude-desktop-rpm` and
 declares all runtime dependencies, so `dnf` installs `alien`, `rpm-build`, `curl`, `gnupg2`,
 `fakeroot` and friends for you.
@@ -96,7 +107,9 @@ Nothing is enabled automatically. To turn it on:
 sudo systemctl enable --now claude-desktop-rpm-update.timer
 ```
 
-What happens then, roughly once a day:
+The timer fires 5 minutes after every boot and once a day while the machine is running
+(a suspended laptop catches up when it wakes). A check that finds nothing new only downloads
+a few small metadata files. What happens then:
 
 - The service runs `claude-desktop-rpm` as root inside a restricted systemd sandbox
   (read-only system, no access to `/home`, private `/tmp`; the only writable place is its
@@ -173,6 +186,7 @@ To force a rebuild of the same version, delete the RPM from `rpm-out/` and run t
 | `Release signature INVALID` | Metadata was altered or the key is wrong. The script aborts on purpose. |
 | `... hash mismatch` | Corrupt or tampered download. The script aborts on purpose; try again later. |
 | `could not download ...` (404) | Anthropic may have changed the repository layout. Please open an issue. |
+| `Could not resolve host` / exit status 75 | No network (yet). The script retries each download briefly; the service tries again every 5 minutes. |
 | alien complains about file ownership | Install `fakeroot` or run the script as root. |
 | Service fails in the sandbox | Check `journalctl -u claude-desktop-rpm-update.service`; please open an issue with the output. |
 
@@ -186,6 +200,15 @@ To force a rebuild of the same version, delete the RPM from `rpm-out/` and run t
 
 Issues and pull requests are welcome. Please keep the script dependency-light and make sure
 `bash -n deb2rpm-claude.sh` (and ideally `shellcheck`) passes.
+
+## Releasing (maintainers)
+
+1. Bump the version in `deb2rpm-claude.sh` (`SCRIPT_VERSION`) and `packaging/claude-desktop-rpm.spec`
+   (`Version:` and `%changelog`), and add a section to `CHANGELOG.md`.
+2. Commit, then `git tag vX.Y.Z && git push && git push --tags`.
+3. The workflow in `.github/workflows/release.yml` builds the RPMs in a Fedora container, checks that
+   tag, spec and script versions agree, and creates the GitHub release with the RPMs, the
+   checksums and the matching changelog section. Do not create the release by hand.
 
 ## Acknowledgements
 

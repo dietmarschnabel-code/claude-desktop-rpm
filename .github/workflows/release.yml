@@ -1,0 +1,99 @@
+name: Build RPM packages
+
+on:
+  push:
+    tags: ["v*"]        # a release is built and published when a tag like v1.0.1 is pushed
+  pull_request:         # build only, as a check
+  workflow_dispatch:    # build only, run manually from the Actions tab
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - name: Install build tools
+        run: dnf install -y git tar gzip gawk rpm-build systemd-rpm-macros
+
+      - uses: actions/checkout@v7
+
+      - name: Check versions and syntax
+        shell: bash
+        run: |
+          spec_version="$(awk '/^Version:/{print $2; exit}' packaging/claude-desktop-rpm.spec)"
+          script_version="$(sed -n 's/^SCRIPT_VERSION="\(.*\)"/\1/p' deb2rpm-claude.sh)"
+          echo "spec: $spec_version, script: $script_version"
+          if [ "$spec_version" != "$script_version" ]; then
+            echo "::error::Version mismatch between spec ($spec_version) and script ($script_version)"
+            exit 1
+          fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]] && [ "${GITHUB_REF_NAME#v}" != "$spec_version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $spec_version in the spec file"
+            exit 1
+          fi
+          bash -n deb2rpm-claude.sh
+          bash -n packaging/claude-desktop-rpm-install-latest
+          bash -n packaging/build-rpm.sh
+
+      - name: Build RPMs
+        run: ./packaging/build-rpm.sh
+
+      - name: Collect packages and checksums
+        run: |
+          mkdir dist
+          cp build/rpmbuild/RPMS/noarch/*.rpm build/rpmbuild/SRPMS/*.rpm dist/
+          cd dist && sha256sum *.rpm > SHA256SUMS && cat SHA256SUMS
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rpm-packages
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write    # needed to create the release and upload files
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: rpm-packages
+          path: dist
+
+      - name: Create or update the GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+
+          # release notes = the matching section of CHANGELOG.md
+          awk -v v="$version" '
+            $0 ~ "^## \\[" v "\\]" { found=1; next }
+            found && (/^## \[/ || /^\[[0-9]+\.[0-9]+\.[0-9]+\]:/) { exit }
+            found
+          ' CHANGELOG.md > notes.md
+
+          cat >> notes.md <<'NOTES'
+
+          ## Installation
+
+          Download the RPMs and install them with
+          `sudo dnf install ./claude-desktop-rpm-[0-9]*.noarch.rpm`
+          (add the `-service` package for the optional update timer).
+          The packages are unsigned; compare them with `SHA256SUMS`.
+          NOTES
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --verify-tag --title "$version" --notes-file notes.md
+          fi

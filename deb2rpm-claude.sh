@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# deb2rpm-claude.sh 1.0.0
+# deb2rpm-claude.sh 1.0.1
 # Download the latest Claude Desktop .deb from Anthropic's apt repository,
 # verify it cryptographically, and convert it to an RPM (Fedora/RHEL).
 #
@@ -8,7 +8,7 @@
 #   RPM_OUT_DIR   directory for the finished RPM (default: ./rpm-out)
 set -euo pipefail
 
-SCRIPT_VERSION="1.0.0"
+SCRIPT_VERSION="1.0.1"
 
 usage() {
   cat <<'USAGE'
@@ -21,6 +21,9 @@ to an RPM. Skips the build if an RPM for that version already exists.
 Environment:
   EXPECTED_FPR  pin Anthropic's signing-key fingerprint (40 hex chars)
   RPM_OUT_DIR   output directory (default: ./rpm-out)
+
+Exit status: 0 = done or nothing to do, 75 = network problem (try again later),
+anything else = error.
 USAGE
 }
 
@@ -37,7 +40,11 @@ SUITE="stable"; COMP="main"; ARCH="amd64"
 EXPECTED_FPR="${EXPECTED_FPR:-}"
 
 die()  { echo "ERROR: $*" >&2; exit 1; }
+# Exit status 75 (EX_TEMPFAIL) means "network problem, try again later";
+# the systemd service retries on exactly this status.
+die_net() { echo "ERROR: $*" >&2; exit 75; }
 info() { echo "==> $*"; }
+fetch() { curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors "$@"; }
 
 for t in curl gpg alien rpmbuild sha256sum awk sed sort; do
   command -v "$t" >/dev/null || die "missing tool: $t"
@@ -54,7 +61,7 @@ mkdir -m 700 "$GNUPGHOME"
 
 # 1. Fetch and check Anthropic's signing key
 info "Downloading signing key"
-curl -fsSL "$BASE/key.asc" -o key.asc || die "could not download key.asc"
+fetch "$BASE/key.asc" -o key.asc || die_net "could not download key.asc"
 gpg --batch --quiet --import key.asc 2>/dev/null || die "key.asc is not valid OpenPGP data"
 FPR="$(gpg --batch --with-colons --fingerprint | awk -F: '/^fpr:/{print $10; exit}')"
 [ -n "$FPR" ] || die "could not read key fingerprint"
@@ -68,8 +75,8 @@ fi
 
 # 2. Verify the signed repository metadata (detached signature)
 info "Verifying repository metadata signature"
-curl -fsSL "$REPO/dists/$SUITE/Release"     -o Release     || die "could not download Release"
-curl -fsSL "$REPO/dists/$SUITE/Release.gpg" -o Release.gpg || die "could not download Release.gpg"
+fetch "$REPO/dists/$SUITE/Release"     -o Release     || die_net "could not download Release"
+fetch "$REPO/dists/$SUITE/Release.gpg" -o Release.gpg || die_net "could not download Release.gpg"
 gpg --batch --verify Release.gpg Release 2>/dev/null || die "Release signature INVALID, aborting"
 info "Release signature OK"
 
@@ -77,8 +84,8 @@ info "Release signature OK"
 IDX_PATH="$COMP/binary-$ARCH/Packages"
 IDX_SHA="$(awk -v p="$IDX_PATH" '$3==p && length($1)==64 {print $1; exit}' Release)"
 [ -n "$IDX_SHA" ] || die "$IDX_PATH is not listed in the signed Release file"
-curl -fsSL "$REPO/dists/$SUITE/$IDX_PATH" -o Packages \
-  || die "could not download $REPO/dists/$SUITE/$IDX_PATH"
+fetch "$REPO/dists/$SUITE/$IDX_PATH" -o Packages \
+  || die_net "could not download $REPO/dists/$SUITE/$IDX_PATH"
 echo "$IDX_SHA  Packages" | sha256sum -c --quiet - || die "Packages index hash mismatch, aborting"
 info "Packages index hash OK"
 
@@ -109,7 +116,7 @@ if compgen -G "$OUTDIR/claude-desktop-$UPSTREAM-*.rpm" >/dev/null; then
 fi
 
 # 5. Download the .deb and verify its hash (taken from the verified Packages index)
-curl -fsSL "$REPO/$FILENAME" -o "$DEB" || die "could not download $REPO/$FILENAME"
+fetch "$REPO/$FILENAME" -o "$DEB" || die_net "could not download $REPO/$FILENAME"
 echo "$DEB_SHA  $DEB" | sha256sum -c --quiet - || die "$DEB hash mismatch, aborting"
 info "VERIFICATION SUCCESSFUL: $DEB is authentic (signed by key $FPR)"
 

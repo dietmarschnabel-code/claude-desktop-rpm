@@ -18,6 +18,10 @@ Environment=RPM_OUT_DIR=%S/claude-desktop-rpm/rpm-out
 Environment=AUTO_INSTALL=no
 EnvironmentFile=-/etc/sysconfig/claude-desktop-rpm
 ExecStart=/usr/bin/claude-desktop-rpm
+# Network not up yet (e.g. right after boot on a laptop)? The script exits with status 75;
+# try again every 5 minutes until it works. Any other failure is not retried.
+RestartForceExitStatus=75
+RestartSec=5min
 # "+" lifts the sandbox for this step only; it acts only if AUTO_INSTALL=yes.
 ExecStartPost=+/usr/bin/claude-desktop-rpm-install-latest --auto
 NoNewPrivileges=yes

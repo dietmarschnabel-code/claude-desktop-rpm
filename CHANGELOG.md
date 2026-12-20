@@ -4,6 +4,30 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] - 2026-12-20
+
+### Added
+- GitHub Actions workflow (`.github/workflows/release.yml`): pushing a tag like `v1.0.1` builds the
+  RPMs in a Fedora container and publishes them, with `SHA256SUMS` and the changelog section as
+  release notes. Version consistency between tag, spec and script is checked. Pull requests and
+  manual runs build without publishing.
+- Dependabot configuration that keeps the workflow's actions up to date.
+
+### Changed
+- The update timer now fires 5 minutes after every boot as well as once a day
+  (`OnBootSec=5min` + `OnCalendar=daily`), so a laptop that was switched off at the scheduled
+  time checks shortly after it is started. `Persistent=true` was removed to avoid a double run
+  at boot; a suspended machine still catches up through the daily trigger.
+
+### Fixed
+- A run right after boot failed with `Could not resolve host` when the network was not ready yet.
+  Downloads now retry briefly, the script exits with status 75 for network problems, and the
+  service retries every 5 minutes on that status. Other failures (for example a verification
+  error) are not retried.
+
+### Verified
+- Upgrade from an older Claude Desktop version through the service with `AUTO_INSTALL=yes`.
+
 ## [1.0.0] - 2026-12-13
 
 First public release.
@@ -46,4 +70,5 @@ First public release.
 - RPM produced by `alien`'s spec ended up in the temporary work directory and was deleted
   on exit, leaving `rpm-out/` empty; it is now copied out before cleanup.
 
+[1.0.1]: https://github.com/dietmarschnabel-code/claude-desktop-rpm/releases/tag/v1.0.1
 [1.0.0]: https://github.com/dietmarschnabel-code/claude-desktop-rpm/releases/tag/v1.0.0

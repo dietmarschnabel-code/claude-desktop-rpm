@@ -1,5 +1,5 @@
 Name:           claude-desktop-rpm
-Version:        1.0.0
+Version:        1.0.1
 Release:        1%{?dist}
 Summary:        Build an RPM of Claude Desktop from Anthropic's official .deb
 License:        MIT
@@ -78,5 +78,8 @@ install -Dpm 0644 packaging/claude-desktop-rpm.sysconfig \
 %config(noreplace) %{_sysconfdir}/sysconfig/%{name}
 
 %changelog
+* Sat Dec 19 2026 dietmarschnabel-code - 1.0.1-1
+- Timer also fires 5 minutes after boot (laptop-friendly)
+- Retry downloads and, in the service, retry every 5 minutes on network problems
 * Sun Dec 13 2026 dietmarschnabel-code - 1.0.0-1
 - Initial package: claude-desktop-rpm command and optional systemd timer subpackage

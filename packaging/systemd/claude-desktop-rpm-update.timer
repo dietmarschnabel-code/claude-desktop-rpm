@@ -1,10 +1,12 @@
 [Unit]
-Description=Daily check for a new Claude Desktop release
+Description=Check for a new Claude Desktop release (5 minutes after boot and daily)
 
 [Timer]
+# Laptop-friendly: check shortly after every boot ...
+OnBootSec=5min
+# ... and once a day for machines that stay on or are only suspended.
 OnCalendar=daily
-RandomizedDelaySec=2h
-Persistent=true
+RandomizedDelaySec=2min
 
 [Install]
 WantedBy=timers.target
